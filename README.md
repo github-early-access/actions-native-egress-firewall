@@ -28,9 +28,10 @@ GitHub hosted runners today allow unrestricted outbound network access. Any work
 
 The native egress firewall closes that gap. It runs **outside** the runner VM, inspects DNS and HTTP/HTTPS traffic, and remains immutable even if a workflow gains root access inside the runner. It complements OIDC, SHA pinning, and `GITHUB_TOKEN` permissions but does not replace them; together they produce a workflow that is identified, deterministic, least-privileged, and network-bounded.
 
-The capability ships in two modes:
+The capability ships in three modes:
 
-- **Log mode** records every outbound DNS lookup and HTTP request without blocking anything. This is the safe entry point.
+- **`log` mode** records every outbound DNS lookup and HTTP request without blocking anything. This is the safe entry point.
+- **`audit` mode** parses the allow list. All traffic is allowed but traffic outside the list is logged with `WOULDBLOCK`/`wouldBlock=true`
 - **`enforce` mode** applies an allow list. Traffic outside the list is blocked by default, recorded, and surfaced in the workflow summary with the offending command and the rule that denied it.
 
 > [!WARNING]
@@ -78,7 +79,7 @@ Follow these steps to add the policy file:
 4. Commit the file to the branch the workflow will run from.
 
 > [!IMPORTANT]
-> Do **not** place `egress-firewall.yaml` in `.github/workflows`. If the file is missing, misnamed, or in the wrong directory, it will not be discovered and no policy will be enforced. In addition, the file name is case sensitive. 
+> Do **not** place `egress-firewall.yaml` in `.github/workflows`. If the file is missing, misnamed, or in the wrong directory, it will not be discovered and no policy will be enforced. In addition, the file name is case sensitive.
 
 ```text
 your-repo/
