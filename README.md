@@ -28,9 +28,10 @@ GitHub hosted runners today allow unrestricted outbound network access. Any work
 
 The native egress firewall closes that gap. It runs **outside** the runner VM, inspects DNS and HTTP/HTTPS traffic, and remains immutable even if a workflow gains root access inside the runner. It complements OIDC, SHA pinning, and `GITHUB_TOKEN` permissions but does not replace them; together they produce a workflow that is identified, deterministic, least-privileged, and network-bounded.
 
-The capability ships in two modes:
+The capability ships in three modes:
 
-- **Log mode** records every outbound DNS lookup and HTTP request without blocking anything. This is the safe entry point.
+- **`log` mode** records every outbound DNS lookup and HTTP request without blocking anything. This is the safe entry point.
+- **`audit` mode** parses the allow list. All traffic is allowed but traffic outside the list is logged with `WOULDBLOCK`/`wouldBlock=true`
 - **`enforce` mode** applies an allow list. Traffic outside the list is blocked by default, recorded, and surfaced in the workflow summary with the offending command and the rule that denied it.
 
 > [!WARNING]
@@ -47,7 +48,11 @@ To support URL-level allow rules, the firewall **terminates TLS at the egress bo
 
 ## File-based enforcement
 
-File-based enforcement defines egress policy in a configuration file committed to your repository. The firewall evaluates that policy at the egress boundary. The file declares a mode and an allow list; in `enforce` mode, traffic to hosts outside the allow list is denied by default, recorded, and surfaced back to you.
+File-based enforcement defines egress policy in a configuration file committed to your repository. The firewall evaluates that policy at the egress boundary. The file declares a mode and an allow list.
+
+### Mode field
+
+The `mode` field selects behavior: `enforce` denies traffic outside the effective allow list; `audit` allows all traffic but marks requests outside that list with `wouldBlock=true`; `log` records traffic without intentionally denying it.
 
 Keeping policy alongside a workflow makes it reviewable in pull requests, version controlled, diffable, and portable with the repository. Use file-based rules when those policy-as-code properties fit your workflow. They can be used instead of, or alongside, other available rule formats.
 
@@ -78,7 +83,7 @@ Follow these steps to add the policy file:
 4. Commit the file to the branch the workflow will run from.
 
 > [!IMPORTANT]
-> Do **not** place `egress-firewall.yaml` in `.github/workflows`. If the file is missing, misnamed, or in the wrong directory, it will not be discovered and no policy will be enforced. In addition, the file name is case sensitive. 
+> Do **not** place `egress-firewall.yaml` in `.github/workflows`. If the file is missing, misnamed, or in the wrong directory, it will not be discovered and no policy will be enforced. In addition, the file name is case sensitive.
 
 ```text
 your-repo/
@@ -118,7 +123,7 @@ allow:
 
 ### Building your allow list
 
-For the initial run, set `mode: log`. Use the resulting list of outbound URLs and hosts that were requested to construct your `allow` list before switching to `mode: enforce`. Customers using GitHub Enterprise Cloud with data residency may have additional steps when constructing their allow list because their endpoints and hostnames differ from the standard `github.com` endpoints. Consult the meta endpoint for your own tenant and region.
+For the initial run, set `mode: log`. Use the resulting list of outbound URLs and hosts that were requested to construct your `allow` list. Then set `mode: audit` and rerun, review any `WOULDBLOCK` entries to see what enforcement would block, and adjust the list as needed before switching to `mode: enforce`. Customers using GitHub Enterprise Cloud with data residency may have additional steps when constructing their allow list because their endpoints and hostnames differ from the standard `github.com` endpoints. Consult the meta endpoint for your own tenant and region.
 
 The [GitHub Enterprise Cloud meta endpoint](https://docs.github.com/en/enterprise-cloud@latest/rest/meta/meta?apiVersion=2026-03-10#get-github-enterprise-cloud-meta-information) can help you understand which groups of domains a particular request belongs to. For example, if a run reaches out to `pipelinesghubeus47.actions.githubusercontent.com`, you may also want to add `pipelinesghubeus48.actions.githubusercontent.com`, since they are members of the same domain group returned by `/meta`.
 
